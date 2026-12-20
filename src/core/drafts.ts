@@ -17,7 +17,7 @@ export function loadAllDrafts(): DraftPost[] {
 }
 
 /** Writes a new draft file with the given posts and returns it. Caller must have already run `ensureDirectories()`. */
-export function saveNewDraft(posts: PlatformPost[], attachments: string[] = []): DraftPost {
+export function saveNewDraft(posts: PlatformPost[], attachments: string[] = [], directory = postsDir()): DraftPost {
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const draft: DraftPost = {
     id: `draft-${timestamp}`,
@@ -27,6 +27,6 @@ export function saveNewDraft(posts: PlatformPost[], attachments: string[] = []):
     posts,
     attachments,
   };
-  writeFileSync(join(postsDir(), `${draft.id}.json`), JSON.stringify(draft, null, 2), 'utf-8');
+  writeFileSync(join(directory, `${draft.id}.json`), JSON.stringify(draft, null, 2), 'utf-8');
   return draft;
 }

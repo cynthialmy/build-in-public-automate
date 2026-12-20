@@ -503,3 +503,43 @@ MIT
 - [Playwright](https://playwright.dev) for browser automation
 - [Vitest](https://vitest.dev) for the testing framework
 - All platform providers for their APIs and documentation
+
+## Local video studio
+
+From a source checkout with dependencies installed, build the CLI and set up
+the offline renderer with Python, FFmpeg and ffprobe. Use a trusted, dedicated
+workspace. Start the English desk in one terminal:
+
+```sh
+mkdir -p previews/media
+(cd previews && node ../desk/server.mjs 4173)
+```
+
+Open http://127.0.0.1:4173. Add a short, shareable MP4 to previews/media and
+refresh. To record a demo, use a second terminal in the checkout with Chrome
+installed and FFmpeg on PATH:
+
+```sh
+node desk/record.cjs take 4173
+node dist/index.js studio take/raw.mp4 --out previews
+```
+
+Use a new take directory each time. Interact in the new Chrome window, then
+press Enter in the recording terminal before closing the window. Recording
+captures the tab including visible text, without microphone or desktop audio.
+The take includes frames and a video-bound event file with times, actions
+and platform labels. Keep both the recording and event file together locally.
+Use one clip per take. The existing general capture command is unchanged.
+
+Refresh the desk to load each Studio preview and its two posts. The desk
+creates local drafts once, keeps edits on refresh and checks the video digest
+on later saves. Keep the output directory in place because the source draft
+references its absolute attachment path. Restore a missing or changed video
+before saving. There is no connection to the publishing queue.
+
+Studio creates a unique directory with index.html, render/preview.mp4 and a
+posts JSON file. It replaces original audio with music in the preview only.
+Use `--python` to select Python. With a compatible renderer, clips without
+verified events get a neutral notice by default. For other footage, opt into
+visual captions with `--ocr /path/to/editend-ocr`. Older renderers can still
+supply cue-only results. Check all text and footage before sharing.
