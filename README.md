@@ -503,3 +503,22 @@ MIT
 - [Playwright](https://playwright.dev) for browser automation
 - [Vitest](https://vitest.dev) for the testing framework
 - All platform providers for their APIs and documentation
+
+## Local video studio
+
+Build the CLI and set up Editend's offline studio on macOS, including the
+Vision executable, Python package, FFmpeg and ffprobe. With its virtual
+environment active and `editend-ocr` on PATH, run:
+
+```sh
+bip studio "/path/to/my recording.mp4" --out ./previews
+```
+
+Use `--python /path/to/python` and `--ocr /path/to/editend-ocr` to override
+the executables. Each run creates a unique folder with a playable index.html,
+render/preview.mp4 and one posts JSON file containing X and LinkedIn drafts
+with the rendered video attached. They stay separate from the publishing queue.
+Studio skips telemetry and publishing. Check screen text for sensitive content
+and OCR errors before sharing. Captions describe visible changes, and original
+audio is replaced with music in the preview. The input file stays unchanged.
+Video upload compatibility is untested.
