@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>成片工作台</title>
+<title>Video workspace</title>
 <style>
 *{box-sizing:border-box}
 body{margin:auto;padding:32px 5%;max-width:1250px;background:#f5f5ef;color:#172e2b;font:15px/1.5 system-ui}
@@ -25,10 +25,10 @@ button:disabled{opacity:.45;cursor:default}
 [role=alert],.bad{color:#ad412d}
 @media(max-width:800px){main{display:block}section{margin-bottom:16px}video{height:330px}}
 </style>
-<header><div><small>STUDIO　/　仅本机</small><h1>成片与草稿</h1></div>
-<select aria-label="选择成片"></select></header>
+<header><div><small>STUDIO / LOCAL ONLY</small><h1>Videos & drafts</h1></div>
+<select aria-label="Choose a video"></select></header>
 <p role="alert"></p>
-<main hidden><section><div class="row"><strong>成片预览</strong><span>MP4　/　原声播放</span></div>
+<main hidden><section><div class="row"><strong>Preview</strong><span>MP4 / Video audio</span></div>
 <div id="player"></div></section><div id="cards"></div></main>
 <style>#player{display:flex;flex:1;min-width:0}main[hidden]{display:none}</style>
 <script>
@@ -36,6 +36,10 @@ const select = document.querySelector('select')
 const notice = document.querySelector('[role=alert]')
 const cards = document.querySelector('#cards')
 const player = document.querySelector('#player')
+// Optional local recorder. Never forward text, filenames or DOM objects.
+function mark(action, platform = '') {
+  window.recordAction?.(action, platform, Date.now()).catch(() => {})
+}
 let items, current
 const dirty = () => [...cards.querySelectorAll('textarea')].some(t => t.value !== t.defaultValue)
 window.onbeforeunload = e => { if (dirty()) e.preventDefault() }
@@ -43,6 +47,7 @@ function display(item) {
   current = item
   notice.textContent = item.error
   const movie = document.createElement('video')
+  movie.addEventListener('playing', () => mark('play'), {once:true})
   movie.controls = movie.playsInline = true
   player.replaceChildren(movie)
   let ready = false
@@ -54,45 +59,52 @@ function display(item) {
   movie.onerror = () => {
     if (current !== item) return
     ready = false
-    notice.textContent = '附件缺失或无法播放，请检查文件后刷新'
+    notice.textContent = 'Cannot play this video. Check the file and refresh.'
     buttons.forEach(b => b.disabled = true)
   }
   if (item.hash) movie.src = '/movie?' + new URLSearchParams({name:item.name,hash:item.hash})
   cards.replaceChildren()
   ;['X','LinkedIn'].forEach((label,i) => {
     const card = document.createElement('article')
-    card.innerHTML = '<div class="row"><strong></strong><span></span></div><textarea maxlength="10000" placeholder="输入草稿文案"></textarea><footer><output></output><button disabled></button></footer>'
+    card.innerHTML = '<div class="row"><strong></strong><span></span></div><textarea maxlength="10000" placeholder="Write your draft"></textarea><footer><output></output><button disabled></button></footer>'
     cards.append(card)
     card.querySelector('strong').textContent = label
-    card.querySelector('span').textContent = '附件 · ' + item.name
+    card.querySelector('span').textContent = 'File · ' + item.name
     const input = card.querySelector('textarea')
     const status = card.querySelector('output')
     const button = card.querySelector('button')
     buttons.push(button)
-    button.textContent = '保存 ' + label
+    button.textContent = 'Save ' + label
     input.setAttribute('aria-label',label)
     input.defaultValue = item.drafts[i]?.text || ''
-    status.textContent = item.drafts[i] ? '已读取本地草稿' : '尚未保存'
+    status.textContent = item.drafts[i] ? 'Draft loaded' : 'No draft yet'
+    let typing = false
+    input.onblur = () => { typing = false }
     input.oninput = () => {
+      if (!typing) mark('edit', label)
+      typing = true
       status.className = ''
-      status.textContent = input.value !== input.defaultValue ? '未保存' : '无改动'
+      status.textContent = input.value !== input.defaultValue ? 'Unsaved changes' : 'No changes'
     }
     button.onclick = async () => {
+      mark('click', label)
+      typing = false
       const text = input.value
       status.className = 'bad'
-      if (!text.trim()) { status.textContent = '请输入文案'; input.focus(); return }
+      if (!text.trim()) { mark('empty', label); status.textContent = 'Enter draft text.'; input.focus(); return }
       input.disabled = button.disabled = select.disabled = true
-      status.textContent = '保存中…'
+      status.textContent = 'Saving…'
       try {
         const response = await fetch('/save',{method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({name:item.name,hash:item.hash,platform:label.toLowerCase(),text})})
         status.textContent = await response.text()
+        mark(response.ok ? 'saved' : 'rejected', label)
         if (response.ok) {
           item.drafts[i] = {text}
           input.defaultValue = text
           status.className = ''
         }
-      } catch { status.textContent = '本地服务不可用，请重试' }
+      } catch { mark('unknown', label); status.textContent = 'Local server unavailable. Try again.' }
       finally {
         input.disabled = false
         button.disabled = !ready
@@ -102,7 +114,7 @@ function display(item) {
   })
 }
 select.onchange = () => {
-  if (dirty() && !confirm('切换会放弃未保存的文案，继续吗？')) {
+  if (dirty() && !confirm('Discard unsaved changes and switch videos?')) {
     select.value = current.name
     return
   }
@@ -114,13 +126,13 @@ async function start() {
   items = await response.json()
   if (!items.length) {
     select.disabled = true
-    notice.textContent = '暂无附件，请将 MP4 放入 media 目录后刷新'
+    notice.textContent = 'No videos yet. Run Studio here or add an MP4 to media, then refresh.'
     return
   }
   items.forEach(v => select.add(new Option(v.name,v.name)))
   document.querySelector('main').hidden = false
   display(items[0])
 }
-start().catch(() => notice.textContent = '无法读取本地草稿或附件，请检查文件后刷新')
+start().catch(() => notice.textContent = 'Cannot load drafts or videos. Check local files and refresh.')
 </script>
 </html>

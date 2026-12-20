@@ -506,19 +506,40 @@ MIT
 
 ## Local video studio
 
-Build the CLI and set up Editend's offline studio on macOS, including the
-Vision executable, Python package, FFmpeg and ffprobe. With its virtual
-environment active and `editend-ocr` on PATH, run:
+From a source checkout with dependencies installed, build the CLI and set up
+the offline renderer with Python, FFmpeg and ffprobe. Use a trusted, dedicated
+workspace. Start the English desk in one terminal:
 
 ```sh
-bip studio "/path/to/my recording.mp4" --out ./previews
+mkdir -p previews/media
+(cd previews && node ../desk/server.mjs 4173)
 ```
 
-Use `--python /path/to/python` and `--ocr /path/to/editend-ocr` to override
-the executables. Each run creates a unique folder with a playable index.html,
-render/preview.mp4 and one posts JSON file containing X and LinkedIn drafts
-with the rendered video attached. They stay separate from the publishing queue.
-Studio skips telemetry and publishing. Check screen text for sensitive content
-and OCR errors before sharing. Captions describe visible changes, and original
-audio is replaced with music in the preview. The input file stays unchanged.
-Video upload compatibility is untested.
+Open http://127.0.0.1:4173. Add a short, shareable MP4 to previews/media and
+refresh. To record a demo, use a second terminal in the checkout with Chrome
+installed and FFmpeg on PATH:
+
+```sh
+node desk/record.cjs take 4173
+node dist/index.js studio take/raw.mp4 --out previews
+```
+
+Use a new take directory each time. Interact in the new Chrome window, then
+press Enter in the recording terminal before closing the window. Recording
+captures the tab including visible text, without microphone or desktop audio.
+The take includes frames and a video-bound event file with times, actions
+and platform labels. Keep both the recording and event file together locally.
+Use one clip per take. The existing general capture command is unchanged.
+
+Refresh the desk to load each Studio preview and its two posts. The desk
+creates local drafts once, keeps edits on refresh and checks the video digest
+on later saves. Keep the output directory in place because the source draft
+references its absolute attachment path. Restore a missing or changed video
+before saving. There is no connection to the publishing queue.
+
+Studio creates a unique directory with index.html, render/preview.mp4 and a
+posts JSON file. It replaces original audio with music in the preview only.
+Use `--python` to select Python. With a compatible renderer, clips without
+verified events get a neutral notice by default. For other footage, opt into
+visual captions with `--ocr /path/to/editend-ocr`. Older renderers can still
+supply cue-only results. Check all text and footage before sharing.

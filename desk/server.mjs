@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants, closeSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 
 const port = Number(process.argv[2] || 4173)
-const host = '127.0.0.1:' + port
+let host
 const digest = value => createHash('sha256').update(value).digest('hex')
 function read(path) {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
@@ -17,45 +17,109 @@ function directories() {
     if (!lstatSync(path).isDirectory()) throw Error('Expected local directory')
   }
 }
-if (!lstatSync('media').isDirectory()) throw Error('Missing media directory')
+try { mkdirSync('media') } catch (err) { if (err.code !== 'EEXIST') throw err }
 try { mkdirSync('drafts') } catch (err) { if (err.code !== 'EEXIST') throw err }
 directories()
 const html = read(new URL('./index.html', import.meta.url))
-const valid = name => typeof name === 'string' && /^[^/\0]+\.mp4$/i.test(name)
+const localName = name => typeof name === 'string' && /^[^/\\\0]+\.mp4$/i.test(name)
 const platforms = ['x', 'linkedin']
 const file = (name, platform) => 'drafts/' + digest(name) + '-' + platform + '.json'
+const runPattern = /^studio-[a-zA-Z0-9]{6}$/
+const studioName = name => typeof name === 'string' &&
+  runPattern.test(name.split('/')[0]) && name === name.split('/')[0] + '/render/preview.mp4'
+const valid = name => studioName(name) || localName(name)
+function directory(path) {
+  if (!lstatSync(path).isDirectory()) throw Error('Unsafe directory')
+}
+function movie(name) {
+  if (!studioName(name)) {
+    if (!localName(name)) throw Error('Invalid name')
+    return read('media/' + name)
+  }
+  const run = name.split('/')[0]
+  directory(run)
+  directory(run + '/render')
+  return read(name)
+}
+const playable = bytes => bytes.toString('ascii',4,8) === 'ftyp' &&
+  bytes.includes('moov') && bytes.includes('vide')
+
+// Only discover immediate Studio outputs. JSON paths are compared, never opened.
+function discover(names) {
+  const errors = new Map()
+  for (const entry of readdirSync('.', {withFileTypes:true})) {
+    const run = entry.name
+    if (!entry.isDirectory() || !runPattern.test(run)) continue
+    const name = run + '/render/preview.mp4'
+    names.add(name)
+    try {
+      directory(run)
+      directory(run + '/posts')
+      const files = readdirSync(run + '/posts').filter(f => /^draft-[0-9T-]+\.json$/.test(f))
+      if (files.length !== 1) throw Error()
+      const source = JSON.parse(read(run + '/posts/' + files[0]))
+      if (source.status !== 'draft' || !Array.isArray(source.attachments) ||
+          source.attachments.length !== 1 || source.attachments[0] !== process.cwd() + '/' + name ||
+          !Array.isArray(source.posts) || source.posts.length !== 2) throw Error()
+      const pair = platforms.map(platform => {
+        const post = source.posts.find(p => p.platform === platform)
+        if (typeof post?.text !== 'string') throw Error()
+        return {platform,text:post.text,attachments:[name]}
+      })
+      let bytes
+      try { bytes = movie(name) } catch { continue }
+      if (!playable(bytes)) continue
+      const hash = digest(bytes)
+      if (source.hash !== undefined && source.hash !== hash) throw Error()
+      for (const post of pair) {
+        const path = file(name,post.platform)
+        try {
+          writeFileSync(path,JSON.stringify({...post,hash},null,2),{flag:'wx'})
+        } catch (err) {
+          if (err.code !== 'EEXIST') throw err
+        }
+      }
+    } catch {
+      errors.set(name,'Cannot import Studio output. Check the draft and attachment path.')
+    }
+  }
+  return errors
+}
+
 function library() {
   const names = new Set(readdirSync('media', {withFileTypes:true})
     .filter(entry => entry.isFile() && valid(entry.name)).map(entry => entry.name))
+  const errors = discover(names)
   const posts = new Map()
   for (const filename of readdirSync('drafts')) {
     if (!/^[a-f0-9]{64}-(x|linkedin)\.json$/.test(filename)) continue
     const path = 'drafts/' + filename
     const post = JSON.parse(read(path))
     const [name] = post.attachments
-    if (!valid(name) || !platforms.includes(post.platform) || path !== file(name, post.platform)
+    if (!Array.isArray(post.attachments) || post.attachments.length !== 1 || !valid(name) || !platforms.includes(post.platform) || path !== file(name, post.platform)
         || typeof post.text !== 'string') throw Error()
     names.add(name)
     posts.set(path, post)
   }
   return [...names].sort().map(name => {
+    if (errors.has(name)) return {name, drafts:[],hash:null,error:errors.get(name)}
     let hash = null
     try {
-      const bytes = read('media/' + name)
+      const bytes = movie(name)
       if (bytes.length) {
-        if (bytes.toString('ascii',4,8) !== 'ftyp' || !bytes.includes('moov') || !bytes.includes('vide'))
-          return {name, drafts:platforms.map(p => posts.get(file(name,p))), hash:null, error:'无效视频，请检查 MP4 文件'}
+        if (!playable(bytes))
+          return {name, drafts:platforms.map(p => posts.get(file(name,p))), hash:null, error:'Invalid MP4. Check the video file.'}
         hash = digest(bytes)
       }
     } catch {}
     const drafts = platforms.map(p => posts.get(file(name,p)))
     const changed = drafts.some(d => d && d.hash !== hash)
     return {name, drafts, hash: changed ? null : hash,
-      error: !hash ? '附件缺失或为空，请恢复原文件' : changed ? '附件内容已变化，请恢复原文件' : ''}
+      error: !hash ? 'Missing or empty video. Restore the original file.' : changed ? 'Video changed. Restore the original file.' : ''}
   })
 }
 
-createServer(async (req,res) => {
+const server = createServer(async (req,res) => {
   const send = (code, body, type = 'text/plain; charset=utf-8', headers = {}) => {
     res.writeHead(code, {'Content-Type':type, 'Cache-Control':'no-store',
       'Content-Security-Policy':"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'",
@@ -64,7 +128,7 @@ createServer(async (req,res) => {
   }
   try {
     if (req.headers.host !== host || (req.headers.origin && req.headers.origin !== 'http://' + host))
-      return send(403,'拒绝访问')
+      return send(403,'Access denied')
     directories()
     const url = new URL(req.url, 'http://' + host)
     if (req.method === 'GET') {
@@ -72,8 +136,8 @@ createServer(async (req,res) => {
       if (url.pathname === '/library') return send(200,JSON.stringify(library()),'application/json')
       const name = url.searchParams.get('name')
       if (url.pathname === '/movie' && valid(name)) {
-        const bytes = read('media/' + name)
-        if (digest(bytes) !== url.searchParams.get('hash')) return send(409,'附件已变化')
+        const bytes = movie(name)
+        if (library().find(v => v.name === name)?.hash !== digest(bytes) || digest(bytes) !== url.searchParams.get('hash')) return send(409,'Video changed')
         const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '')
         const headers = {'Accept-Ranges':'bytes'}
         if (!range) return send(200,bytes,'video/mp4',headers)
@@ -89,13 +153,13 @@ createServer(async (req,res) => {
     req.setEncoding('utf8')
     for await (const chunk of req) {
       body += chunk
-      if (body.length > 100000) return send(413,'文案过长')
+      if (body.length > 100000) return send(413,'Draft too long')
     }
     const {name,platform,text,hash} = JSON.parse(body)
     if (!valid(name) || !platforms.includes(platform) || typeof text !== 'string' || !text.trim())
-      return send(400,'请输入文案并选择视频')
+      return send(400,'Enter text and choose a video.')
     const item = library().find(v => v.name === name)
-    if (!item?.hash || item.hash !== hash) return send(409,'附件缺失或已变化，请恢复后刷新')
+    if (!item?.hash || item.hash !== hash) return send(409,'Video missing or changed. Restore it and refresh.')
     const path = file(name,platform)
     const tmp = path + randomUUID()
     try {
@@ -105,6 +169,10 @@ createServer(async (req,res) => {
       try { unlinkSync(tmp) } catch {}
       throw err
     }
-    send(200,'已保存到本机')
-  } catch { send(500,'本地文件读取或写入失败，请检查附件与草稿') }
-}).listen(port,'127.0.0.1',()=>console.log('http://' + host))
+    send(200,'Saved locally')
+  } catch { send(500,'Cannot read or write local files. Check drafts and videos.') }
+})
+server.listen(port, '127.0.0.1', () => {
+  host = '127.0.0.1:' + server.address().port
+  console.log('http://' + host)
+})
