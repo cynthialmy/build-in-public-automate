@@ -15,10 +15,10 @@ const uploadMediaMock = vi.fn();
 const singleTweetMock = vi.fn();
 
 vi.mock('twitter-api-v2', () => ({
-  TwitterApi: vi.fn().mockImplementation(() => ({
+  TwitterApi: vi.fn().mockImplementation(function () { return {
     v1: { uploadMedia: uploadMediaMock },
     v2: { tweet: tweetMock, me: meMock, singleTweet: singleTweetMock },
-  })),
+  }; }),
 }));
 
 describe('TwitterPlatform', () => {
