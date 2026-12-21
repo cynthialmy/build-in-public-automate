@@ -1,218 +1,773 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Video workspace</title>
-<style>
-*{box-sizing:border-box}
-body{margin:auto;padding:32px 5%;max-width:1250px;background:#f5f5ef;color:#172e2b;font:15px/1.5 system-ui}
-header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
-header{border-bottom:1px solid #ccd5cc;padding-bottom:20px;margin-bottom:24px}
-small{font-weight:650;letter-spacing:2px;color:#317268}
-h1{margin:4px 0 0;font-size:30px}
-main{display:grid;grid-template-columns:1.1fr 1fr;gap:24px}
-section,article{min-width:0;background:white;padding:22px;border-radius:18px;border:1px solid #dde2da}
-section{display:flex;flex-direction:column;gap:16px}
-video{width:100%;height:450px;flex:auto;background:#101818;border-radius:10px}
-article+article{margin-top:16px}
-strong{font-size:20px}
-span,output{font-size:14px;color:#48726a;overflow-wrap:anywhere}
-textarea,button,select{font:inherit;border-radius:9px;padding:10px 16px}
-textarea,select{border:1px solid #cfd9d2;background:#fafbf8;color:inherit;max-width:100%}
-textarea{display:block;width:100%;height:128px;margin:14px auto;resize:vertical}
-button{background:#116657;color:white;border:none;cursor:pointer}
-button:disabled{opacity:.45;cursor:default}
-[role=alert],.bad{color:#ad412d}
-@media(max-width:800px){main{display:block}section{margin-bottom:16px}video{height:330px}}
-</style>
-<header><div><small>STUDIO / LOCAL ONLY</small><h1>Videos & drafts</h1></div>
-<select aria-label="Choose a video"></select></header>
-<style>
-#drop{padding:20px;border:2px dashed #75a79c;border-radius:15px;background:#edf6f0}
-#drop.active{background:#c9eadb;border-color:#116657}
-#choose{background:white;color:#116657;border:1px solid}
-#state{display:block;margin-top:8px}
-#drop div{min-width:0}
-#drop span{display:block}
-</style>
-<article style="margin-bottom:14px">
-<div class="row"><div><strong>Record the latest commit</strong><span style="display:block">Approved local folder · index.html only · Studio music</span></div>
-<form id="capture" style="display:flex;gap:10px;flex-wrap:wrap"><input style="font:inherit;padding:10px;border:1px solid #ccd5cc;border-radius:9px" id="repo" aria-label="Repository name" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,47}" placeholder="e.g. garden"> <button id="record">Record &amp; generate</button></form></div>
-</article>
-<div id="drop">
-<div class="row"><div><strong>Drop an MP4 here</strong>
-<span>H.264 · 1–60 seconds · up to 64 MiB · 1080p</span></div>
-<div class="row"><input type="file" accept=".mp4,video/mp4" hidden id="pick"><button id="choose">Choose file</button><button id="go" disabled>Generate</button></div></div>
-<label style="display:block;margin-top:12px;cursor:pointer"><input type="checkbox" id="original" autocomplete="off" style="accent-color:#116657"> Keep original audio</label>
-<span>Off adds Studio music. On keeps only the first audio track, without music.</span>
-<output id="state" aria-live="polite">No MP4 selected</output>
-<progress hidden></progress>
-</div>
-<p>For MP4 uploads without an activity log, captions and drafts only flag missing context. Review both drafts before sharing.</p>
-<p role="alert"></p>
-<pre hidden id="proof" style="overflow:auto;background:white;padding:14px;border-radius:10px"></pre><main hidden><section><div class="row"><strong>Preview</strong><span id="track"></span></div>
-<div id="player"></div></section><div id="cards"></div></main>
-<style>#player{display:flex;flex:1;min-width:0}main[hidden]{display:none}</style>
-<script>
-const select = document.querySelector('select')
-const notice = document.querySelector('[role=alert]')
-const cards = document.querySelector('#cards')
-const player = document.querySelector('#player')
-// Optional local recorder. Never forward text, filenames or DOM objects.
-function mark(action, platform = '') {
-  window.recordAction?.(action, platform, Date.now()).catch(() => {})
-}
-let items, current
-const dirty = () => [...cards.querySelectorAll('textarea')].some(t => t.value !== t.defaultValue)
-window.onbeforeunload = e => { if (working || dirty()) e.preventDefault() }
-function display(item) {
-  current = item
-  const c=item.comparison
-  $('#proof').hidden=!c
-  $('#proof').textContent=c?'Only index.html changed · visible difference at 960 × 540\nParent '+c.parent+'\nCommit '+c.head+'\nChanged lines · old (−) and new (+)\n'+c.diff:''
-  document.querySelector('#track').textContent=(item.audioMode==='original'?'Original audio':'Studio music')+' · Burned-in captions'
-  notice.textContent = item.error
-  const movie = document.createElement('video')
-  movie.addEventListener('playing', () => mark('play'), {once:true})
-  movie.controls = movie.playsInline = true
-  player.replaceChildren(movie)
-  let ready = false
-  const buttons = []
-  movie.onloadeddata = () => {
-    ready = true
-    buttons.forEach(b => b.disabled = false)
-  }
-  movie.onerror = () => {
-    if (current !== item) return
-    ready = false
-    notice.textContent = 'Cannot play this video. Check the file and refresh.'
-    buttons.forEach(b => b.disabled = true)
-  }
-  if (item.hash) movie.src = '/movie?' + new URLSearchParams({name:item.name,hash:item.hash})
-  cards.replaceChildren()
-  ;['X','LinkedIn'].forEach((label,i) => {
-    const card = document.createElement('article')
-    card.innerHTML = '<div class="row"><strong></strong><span></span></div><textarea maxlength="10000" placeholder="Write your draft"></textarea><footer><output></output><button disabled></button></footer>'
-    cards.append(card)
-    card.querySelector('strong').textContent = label
-    card.querySelector('span').textContent = 'File · ' + item.name
-    const input = card.querySelector('textarea')
-    const status = card.querySelector('output')
-    const button = card.querySelector('button')
-    buttons.push(button)
-    button.textContent = 'Save ' + label
-    input.setAttribute('aria-label',label)
-    input.defaultValue = item.drafts[i]?.text || ''
-    status.textContent = item.drafts[i] ? 'Draft loaded' : 'No draft yet'
-    let typing = false
-    input.onblur = () => { typing = false }
-    input.oninput = () => {
-      if (!typing) mark('edit', label)
-      typing = true
-      status.className = ''
-      status.textContent = input.value !== input.defaultValue ? 'Unsaved changes' : 'No changes'
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width"
+  /><title>Build in Public · Studio</title>
+  <style>
+    * {
+      box-sizing: border-box;
     }
-    button.onclick = async () => {
-      mark('click', label)
-      typing = false
-      const text = input.value
-      status.className = 'bad'
-      if (!text.trim()) { mark('empty', label); status.textContent = 'Enter draft text.'; input.focus(); return }
-      input.disabled = button.disabled = select.disabled = true
-      status.textContent = 'Saving…'
-      try {
-        const response = await fetch('/save',{method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({name:item.name,hash:item.hash,platform:label.toLowerCase(),text})})
-        status.textContent = await response.text()
-        mark(response.ok ? 'saved' : 'rejected', label)
-        if (response.ok) {
-          item.drafts[i] = {text}
-          input.defaultValue = text
-          status.className = ''
-        }
-      } catch { mark('unknown', label); status.textContent = 'Local server unavailable. Try again.' }
-      finally {
-        input.disabled = false
-        button.disabled = !ready
-        select.disabled = !!cards.querySelector('textarea:disabled')
+    body {
+      margin: 0;
+      background: #f6f6f0;
+      color: #17332f;
+      font:
+        15px/1.48 -apple-system,
+        BlinkMacSystemFont,
+        Arial,
+        sans-serif;
+    }
+    nav,
+    header,
+    .row,
+    .tabs {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    nav {
+      background: #162b29;
+      color: #fff;
+      padding: 9px 4%;
+      font-size: 13px;
+    }
+    header {
+      padding: 19px 5%;
+      background: white;
+      border-bottom: 1px solid #dce3dc;
+    }
+    header strong {
+      font-size: 21px;
+      letter-spacing: -0.7px;
+    }
+    i {
+      display: inline-block;
+      background: #126955;
+      color: white;
+      padding: 4px 10px;
+      border-radius: 9px;
+      font-style: normal;
+      margin-right: 10px;
+    }
+    .push {
+      margin-left: auto;
+    }
+    button,
+    input[type='text'],
+    textarea {
+      font: inherit;
+      font-weight: 600;
+      color: #17594e;
+      border: 1px solid #bfd1c9;
+      background: white;
+      border-radius: 9px;
+      padding: 10px 15px;
+      cursor: pointer;
+      max-width: 100%;
+    }
+    button:hover {
+      box-shadow: 0 0 0 2px #74b49e;
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+    :focus-visible {
+      outline: 3px solid #cc7510;
+      outline-offset: 3px;
+    }
+    .primary {
+      background: #086851;
+      color: white;
+      border-color: #086851;
+      padding: 12px 23px;
+    }
+    main {
+      width: min(1190px, 92%);
+      margin: 32px auto;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 36px;
+      letter-spacing: -1.3px;
+      line-height: 1.25;
+      margin: 6px 0 9px;
+    }
+    h2 {
+      font-size: 21px;
+      letter-spacing: -0.5px;
+    }
+    p,
+    details,
+    .muted {
+      color: #526961;
+    }
+    p {
+      margin: 6px 0 18px;
+    }
+    small {
+      font-weight: 700;
+      color: #246957;
+      letter-spacing: 1.55px;
+      font-size: 12px;
+      text-transform: uppercase;
+    }
+    .grid {
+      display: grid;
+      gap: 22px;
+      grid-template-columns: 1.08fr 1fr;
+      align-items: start;
+    }
+    .card {
+      background: white;
+      border: 1px solid #dce3db;
+      padding: 26px;
+      border-radius: 18px;
+      min-width: 0;
+      box-shadow: 0 3px 6px #14342104;
+    }
+    .tabs {
+      margin: 18px 0 24px;
+    }
+    .tabs button {
+      flex: 1;
+      text-align: left;
+      font-size: 17px;
+      padding: 15px 18px;
+    }
+    .tabs span {
+      display: block;
+      font-size: 14px;
+      font-weight: 400;
+      margin-top: 4px;
+    }
+    .active {
+      background: #eaf6ef;
+      border-color: #086851;
+      box-shadow: inset 0 0 0 1px #086851;
+    }
+    .active:after {
+      content: ' ✓';
+    }
+    .tabs .active:after {
+      display: none;
+    }
+    .tabs .active:before {
+      content: '✓';
+      float: right;
+    }
+    label {
+      font-weight: 650;
+    }
+    input[type='text'],
+    textarea {
+      width: 100%;
+      margin: 8px 0;
+      color: #19332f;
+      padding: 13px;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    details {
+      margin: 15px 0;
+      font-size: 14px;
+    }
+    .note,
+    .error {
+      padding: 16px;
+      border-radius: 11px;
+      background: #edf4ed;
+      margin: 18px 0;
+    }
+    .error {
+      background: #fff0e6;
+      color: #963719;
+    }
+    .meta {
+      font-size: 14px;
+      font-weight: 600;
+      color: #35685c;
+      overflow-wrap: anywhere;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid #e0e6de;
+      margin: 20px 0;
+    }
+    .frame {
+      background: #102d26;
+      padding: 6% 6% 9%;
+      position: relative;
+      aspect-ratio: 16/9;
+      border-radius: 13px;
+      overflow: hidden;
+      container-type: inline-size;
+    }
+    .garden {
+      background: #eeefda;
+      height: 100%;
+      padding: 7%;
+      position: relative;
+      overflow: hidden;
+      border-radius: 5px;
+      color: #214b38;
+    }
+    .garden:after {
+      content: '';
+      position: absolute;
+      width: 42%;
+      height: 115%;
+      right: -5%;
+      top: 0;
+      background:
+        radial-gradient(ellipse at 20% 72%, #628356 0 17%, transparent 18%),
+        radial-gradient(ellipse at 65% 50%, #2b634b 0 26%, transparent 27%),
+        radial-gradient(ellipse at 30% 18%, #93ac69 0 18%, transparent 19%),
+        #d7e1b9;
+      transform: rotate(-18deg);
+      border-radius: 60%;
+    }
+    .garden b {
+      font: 6.3cqw Georgia;
+      display: block;
+      margin: 3% 0 6%;
+    }
+    .garden span {
+      color: #974411;
+      font-weight: 700;
+      font-size: 3.5cqw;
+    }
+    .garden small {
+      font-size: 2.3cqw;
+    }
+    .frame footer {
+      position: absolute;
+      color: #fff;
+      bottom: 4%;
+      font: 3cqw monospace;
+    }
+    input {
+      accent-color: #096953;
+    }
+    textarea {
+      font-weight: 400;
+      cursor: text;
+      resize: vertical;
+      min-height: 114px;
+      line-height: 1.55;
+      background: #fcfdfa;
+    }
+    .draft + .draft {
+      margin-top: 16px;
+    }
+    .draft {
+      padding: 20px;
+    }
+    .draft h2 {
+      font-size: 19px;
+    }
+    .draft button {
+      padding: 8px 18px;
+    }
+    .top {
+      margin-bottom: 23px;
+    }
+    .badge {
+      font-size: 13px;
+      color: #11624c;
+      background: #e1f1e5;
+      padding: 5px 11px;
+      border-radius: 30px;
+      font-weight: 650;
+    }
+    .dark {
+      background: #163d35;
+      color: white;
+    }
+    .dark p,
+    .dark small {
+      color: #c4dfce;
+    }
+    .dark .frame {
+      border: 1px solid #44645b;
+    }
+    .dark h2 {
+      margin: 12px 0;
+    }
+    progress {
+      width: 100%;
+      accent-color: #086851;
+    }
+    @media (max-width: 940px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+      main {
+        max-width: 680px;
+      }
+      .card {
+        padding: 19px;
+      }
+      h1 {
+        font-size: 30px;
+      }
+      .tabs button {
+        min-width: 135px;
+      }
+      header {
+        padding: 12px 4%;
       }
     }
-  })
-}
-select.onchange = () => {
-  if (dirty() && !confirm('Discard unsaved changes and switch videos?')) {
-    select.value = current.name
-    return
-  }
-  display(items[select.selectedIndex])
-}
-const $=s=>document.querySelector(s)
-const drop=$('#drop'), pick=$('#pick'), go=$('#go'), choose=$('#choose'), state=$('#state')
-let clip,working=false
-function stage(file){
-  if(working)return
-  clip=file && /\.mp4$/i.test(file.name) && file.size && file.size<=64*1024*1024 ? file:null
-  state.className=clip?'':'bad'
-  state.textContent=clip?clip.name+' · '+(clip.size/1048576).toFixed(2)+' MiB':'Choose one nonempty MP4 up to 64 MiB.'
-  go.disabled=!clip
-  go.textContent='Generate'
-}
-choose.onclick=()=>pick.click()
-pick.onchange=()=>{stage(pick.files[0]);pick.value=''}
-window.ondragover=e=>e.preventDefault()
-window.ondrop=e=>e.preventDefault()
-drop.ondragover=()=>drop.classList.add('active')
-drop.ondragleave=()=>drop.classList.remove('active')
-drop.ondrop=e=>{
-  drop.classList.remove('active')
-  stage(e.dataTransfer.files.length===1?e.dataTransfer.files[0]:null)
-}
-go.onclick=()=>create(false)
-$('#capture').onsubmit=e=>{e.preventDefault();create(true)}
-async function create(repo){
-  if(working||(!repo&&!clip))return
-  if(dirty()||cards.querySelector('textarea:disabled')){
-    state.textContent='Save your edits before generating.'
-    return
-  }
-  working=$('#record').disabled=$('#repo').disabled=$('#original').disabled=go.disabled=choose.disabled=select.disabled=$('main').inert=true
-  $('progress').hidden=false
-  state.className=''
-  const begin=Date.now()
-  state.textContent=repo?'Comparing and recording local pages…':'Checking video…'
-  const timer=setInterval(()=>state.textContent='Processing locally in Studio · '+Math.floor((Date.now()-begin)/1000)+'s',1000)
-  try{
-    const response=repo?await fetch('/repo',{method:'POST',headers:{'Content-Type':'text/plain'},body:$('#repo').value}):await fetch('/generate',{method:'POST',headers:{'X-Audio-Mode':$('#original').checked?'original':'music','Content-Type':'video/mp4'},body:clip})
-    const name=await response.text()
-    if(!response.ok){state.textContent=name;state.className='bad';if(!repo)go.textContent='Retry';return}
-    await start(name)
-    if(!repo)clip=null
-    state.textContent='Ready · Play the preview to check audio and captions.'
-    go.textContent='Generate'
-  } catch {state.textContent='Could not confirm the result. Refresh to check the library.';state.className='bad'}
-  finally{
-    clearInterval(timer)
-    working=$('#record').disabled=$('#repo').disabled=$('#original').disabled=choose.disabled=$('main').inert=false
-    $('progress').hidden=true
-    select.disabled=!items?.length
-    go.disabled=!clip
-  }
-}
-async function start(name) {
-  const response = await fetch('/library')
-  if (!response.ok) throw Error()
-  items = await response.json()
-  if (!items.length) {
-    select.disabled = true
-    notice.textContent = ''
-    return
-  }
-  select.replaceChildren()
-  items.forEach(v => select.add(new Option(v.name,v.name)))
-  document.querySelector('main').hidden = false
-  if(name) select.value=name
-  display(items[select.selectedIndex])
-}
-start().catch(() => notice.textContent = 'Cannot load drafts or videos. Check local files and refresh.')
-</script>
+    h1:focus {
+      outline: none;
+    }
+    dialog {
+      border: none;
+      color: inherit;
+      padding: 30px;
+      border-radius: 18px;
+      width: min(92%, 460px);
+    }
+    dialog::backdrop {
+      background: #0c28255c;
+    }
+    #drawer {
+      margin: 0 0 0 auto;
+      height: 100dvh;
+      max-height: 100dvh;
+      border-radius: 20px 0 0 20px;
+    }
+    #drawer button.version {
+      width: 100%;
+      display: block;
+      text-align: left;
+      padding: 18px;
+      margin-top: 14px;
+      line-height: 1.8;
+    }
+    .guide {
+      border-left: 4px solid #19705b;
+      background: #e5efe6;
+      padding: 15px 20px;
+      margin-bottom: 22px;
+      border-radius: 10px;
+    }
+    .guide div {
+      flex: 1;
+      min-width: 200px;
+    }
+    .guide strong {
+      display: block;
+      font-size: 17px;
+    }
+    .guide button:first-of-type {
+      border: none;
+      background: transparent;
+    }
+    .draft textarea:read-only {
+      background: #eff1ee;
+      cursor: text;
+    }
+    .dark p {
+      margin-bottom: 4px;
+    }
+    header button {
+      font-size: 14px;
+      padding: 8px 12px;
+    }
+    .draft {
+      border-top: 3px solid #cbded5;
+    }
+    main {
+      margin-top: 24px;
+    }
+    .tabs {
+      margin: 12px 0 18px;
+    }
+    .note {
+      margin: 14px 0;
+    }
+    button:disabled {
+      cursor: default;
+    }
+    textarea {
+      display: block;
+    }
+    .historyline {
+      display: block;
+      font-size: 14px;
+      font-weight: 400;
+    }
+    .dark {
+      background: linear-gradient(145deg, #143e36, #1d5245);
+    }
+    @media (max-width: 700px) {
+      nav .push,
+      header .push {
+        margin-left: 0;
+      }
+      .guide div {
+        min-width: 100%;
+      }
+      header {
+        gap: 7px;
+      }
+      .draft h2 {
+        width: 100%;
+      }
+      .draft .meta {
+        margin-left: 0;
+      }
+      .tabs button {
+        min-width: 110px;
+        padding: 12px;
+      }
+      .top {
+        margin-bottom: 14px;
+      }
+    }
+    video {
+      width: 100%;
+      display: block;
+      max-height: 55vh;
+      background: #102d26;
+      border-radius: 13px;
+    }
+    pre {
+      white-space: pre-wrap;
+    }
+    body {
+      overflow-wrap: anywhere;
+    }
+    input[type='file'] {
+      max-width: 100%;
+      display: block;
+      margin: 12px 0;
+    }
+    input::file-selector-button {
+      padding: 10px;
+      background: #eaf6ef;
+      border: 1px solid #bfd1c9;
+      border-radius: 9px;
+      color: #17594e;
+      cursor: pointer;
+    }
+  </style>
+  <nav>
+    <strong>STUDIO</strong> Offline · Local drafts only
+    <span class="push">Nothing is published</span>
+  </nav>
+  <header>
+    <strong><i>◩</i>Build in Public</strong>　 /　 Studio
+    <span class="push badge">●　Local workspace</span
+    ><button
+      id="help"
+      onclick="
+        guide = 1
+        draw()
+      "
+    >
+      Quick guide</button
+    ><button id="historyBtn" onclick="openHistory()">History</button>
+  </header>
+  <main id="app"></main>
+  <dialog id="drawer" aria-labelledby="drawerTitle"></dialog>
+  <dialog id="alertBox" aria-labelledby="warning"></dialog>
+  <script>
+    let guide = 1,
+      isClip = false,
+      folderName = '',
+      clipFile = null,
+      keepAudio = false,
+      step = 2,
+      historyList = [],
+      current,
+      err = '',
+      retry = false,
+      issues = [],
+      state
+    const names = ['X', 'LinkedIn']
+    const esc = (value) =>
+      String(value)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+    function sourceSummary() {
+      return esc(
+        (isClip
+          ? 'MP4 · ' + (clipFile?.name || 'Choose a clip')
+          : 'Repo · ' + (folderName || 'Choose a folder')) +
+          ' · ' +
+          (isClip && keepAudio ? 'Original audio' : 'Studio music'),
+      )
+    }
+    // Keep setup separate from the version being inspected in History.
+    function dirty(h) {
+      return state.dirty(h)
+    }
+    function review(id) {
+      window.scrollTo(0, 0)
+      guide = 0
+      current = historyList.find((x) => x.id === id)
+      step = 4
+      draw()
+    }
+    function blocked() {
+      return dirty(historyList[0]) || historyList[0]?.pending.some(Boolean)
+    }
+    window.addEventListener('beforeunload', (event) => {
+      if (step === 3 || blocked()) {
+        event.preventDefault()
+        event.returnValue = true
+      }
+    })
+    async function request(path, options) {
+      const response = await fetch(path, options)
+      const text = await response.text()
+      if (!response.ok) throw Error(text || 'Check the local server and retry.')
+      return text
+    }
+    async function load(name) {
+      const items = JSON.parse(await request('/library'))
+      issues = items.filter((item) => item.error)
+      historyList = state.versions(items)
+      if (name) {
+        const item = historyList.find((v) => v.name === name)
+        if (!item)
+          throw Error('Cannot open the generated preview. Check History.')
+        review(item.id)
+      } else draw()
+    }
+    async function save(i) {
+      const h = current
+      if (h !== historyList[0]) return
+      const task = state.saveDraft(h, i, (body) =>
+        request('/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+      )
+      statusText(i)
+      await task
+      if (step === 4 && current === h) statusText(i)
+    }
+    function warningBox(title, body, actions) {
+      alertBox.innerHTML =
+        '<h2 id=warning>' +
+        title +
+        '</h2><p>' +
+        body +
+        '</p><div class=row><button autofocus onclick="alertBox.close()">Cancel</button>' +
+        actions +
+        '</div>'
+      alertBox.showModal()
+    }
+
+    async function start() {
+      const h = historyList[0]
+      if (blocked())
+        return warningBox(
+          'Unsaved drafts on #' + h.id,
+          'Save your changes before generating. Earlier versions become read-only. Your source selection will stay here.',
+          '<button class=primary onclick="alertBox.close();review(' +
+            h.id +
+            ')">Review drafts</button>',
+        )
+      if ((isClip && !clipFile) || (!isClip && !folderName.trim())) {
+        err = isClip ? 'Choose an MP4.' : 'Enter an approved folder name.'
+        draw()
+        return
+      }
+      window.scrollTo(0, 0)
+      guide = 0
+      step = 3
+      err = ''
+      draw()
+      try {
+        const name = await request(isClip ? '/generate' : '/repo', {
+          method: 'POST',
+          headers: isClip
+            ? {
+                'Content-Type': 'video/mp4',
+                'X-Audio-Mode': keepAudio ? 'original' : 'music',
+                'X-Clip-Name': encodeURIComponent(clipFile.name),
+              }
+            : { 'Content-Type': 'text/plain' },
+          body: isClip ? clipFile : folderName,
+        })
+        retry = false
+        await load(name)
+      } catch (error) {
+        err = error.message
+        retry = true
+        step = 2
+        draw()
+      }
+    }
+    function editSource() {
+      window.scrollTo(0, 0)
+      guide = 0
+      step = 2
+      draw()
+    }
+
+    function refreshSource() {
+      err = ''
+      draw()
+      document.querySelector('.tabs .active').focus({ preventScroll: true })
+    }
+    function fixSource() {
+      if (isClip && keepAudio && err.includes('audio')) {
+        keepAudio = false
+        refreshSource()
+        go.focus()
+      } else document.querySelector('#source').focus()
+    }
+    function choose(file) {
+      if (file) {
+        clipFile = file
+        refreshSource()
+      }
+    }
+    function sampleFrame(mp) {
+      return `<div class=frame><div class=garden><small>${mp ? 'Sample footage' : 'Field notes　 /　 Garden'}</small><b>${mp ? 'Studio tour' : 'Sunday planting'}</b><span>${mp ? 'Scene 2' : '4 beds ready'}</span></div><footer>${mp ? 'No activity log' : 'After · 40587a8c'}</footer></div>`
+    }
+    function sourceCard() {
+      return `<section class=card><h2>Source</h2><div class=tabs><button aria-pressed=${!isClip} class="${isClip ? '' : 'active'}" onclick="isClip=false;retry=false;refreshSource()">Repo<span>Latest commit</span></button><button aria-pressed=${isClip} class="${isClip ? 'active' : ''}" onclick="isClip=true;retry=false;refreshSource()">MP4<span>Existing clip</span></button></div>
+<label>${isClip ? 'Choose or drop an MP4<input id=source type=file accept="video/mp4,.mp4" onchange="choose(this.files[0])">' : 'Folder in approved/<input id=source type=text maxlength=48 placeholder="e.g. garden" value="' + esc(folderName) + '" oninput="folderName=this.value;document.getElementById(\'summary\').innerHTML=sourceSummary()">'}</label>
+${isClip ? '<p>H.264 · 1–60 s · Up to 64 MiB and 1080p</p><label><input type=checkbox ' + (keepAudio ? 'checked' : '') + ' onchange="keepAudio=this.checked;refreshSource()"> Keep original audio</label><p>First track only (AAC). Off adds music. Without activity data, drafts flag missing context.</p>' : '<p>Only root index.html can change. The edit must be visible at 960 × 540.</p><details><summary>Check repository requirements</summary>Small, flat approved test repo. Simple local branch, loose SHA-1 objects and one parent. Static HTML with inline CSS only. No scripts, links, builds, resources or fetching. Changed lines stay local.</details>'}
+<div class=note><div class=meta id=summary>${sourceSummary()}</div>${isClip ? 'Selected clip · No activity log' : '6 s · 3 seconds before and 3 seconds after'}</div>
+${err ? '<div class=error role=alert><strong>Generation failed</strong><p>' + esc(err) + '</p><button onclick="fixSource()">' + (isClip ? (keepAudio && err.includes('audio') ? 'Use Studio music' : 'Choose another MP4') : 'Check folder') + '</button></div>' : ''}
+<div class=row><span class=muted>Local drafts only</span><button id=go class="primary push" onclick="start()">${retry ? 'Retry' : isClip ? 'Generate' : 'Record & generate'}　→</button></div></section>`
+    }
+    function draft(i) {
+      let old = current != historyList[0]
+      return `<section class="card draft"><div class=row><h2>${names[i]}</h2><span class="push meta">Video #${current.id} · ${esc(current.comparison?.head.slice(0, 8) || current.sourceLabel || current.name)}</span></div><textarea ${old ? 'readonly' : ''} aria-label="${names[i]} draft" oninput="updateDraft(${i},this.value)" id=d${i}></textarea><div class=row><span class=muted role=status id=s${i}></span><button class="push primary" ${old ? 'hidden disabled' : ''} onclick="save(${i})">Save ${names[i]}</button></div></section>`
+    }
+
+    function updateDraft(i, text) {
+      current.drafts[i] = text
+      if (!current.pending[i]) current.status[i] = ''
+      statusText(i)
+    }
+    function statusText(i) {
+      const el = document.getElementById('s' + i)
+      el.nextElementSibling.disabled =
+        current.pending[i] || current !== historyList[0]
+      const changed = current.drafts[i] !== current.saved[i]
+      el.textContent =
+        current.pending[i] ||
+        current.status[i].startsWith('Save failed') ||
+        !current.drafts[i].trim()
+          ? !current.drafts[i].trim()
+            ? 'Enter draft text.'
+            : current.status[i]
+          : changed
+            ? 'Unsaved changes'
+            : current.status[i] || 'Ready for review'
+    }
+    function result() {
+      return `<div class=grid><section class=card><div class=row><h2>Video #${current.id}</h2><span class="badge push">${current == historyList[0] ? 'Latest success' : 'Earlier version'}</span></div><p class=meta>${esc(current.src)}</p><video controls playsinline src="/movie?name=${encodeURIComponent(current.name)}&hash=${current.hash}" onerror="this.nextElementSibling.hidden=false"></video><p role=alert hidden>Cannot play this video. Restore the original and reload after saving.</p><hr>${current.comparison ? repoInfo(current.comparison) : '<b>No activity log</b><div class=muted>Add context to both drafts.</div>'}</section><div>${draft(0) + draft(1)}</div></div>`
+    }
+    function repoInfo(c) {
+      return `<b>${esc(c.parent.slice(0, 8))}　→　${esc(c.head.slice(0, 8))}</b><div class=muted>index.html · 960 × 540 · Burned-in captions</div><details><summary>Changed lines</summary><pre>${esc(c.parent + ' → ' + c.head + '\n' + c.diff)}</pre></details>`
+    }
+    function openHistory() {
+      drawer.innerHTML = `<div class=row><h2 id=drawerTitle>Video history</h2><button class=push autofocus onclick="drawer.close()">Close</button></div><p>Successful videos only. Earlier drafts are read-only.</p>${historyList.map((h, i) => `<button class="version ${h == current && step == 4 ? 'active' : ''}" onclick="drawer.close();guide=0;review(${h.id})">#${h.id}　${i ? 'Earlier · Read-only' : 'Current'} ${dirty(h) ? '· Unsaved edits' : ''}<span class=historyline>${esc(h.src)}</span></button>`).join('') || '<p>No videos yet. Generate your first preview to start a history.</p>'}`
+      drawer.innerHTML += issues
+        .map(
+          (item) =>
+            '<p class=error>' + esc(item.name + ' · ' + item.error) + '</p>',
+        )
+        .join('')
+      drawer.showModal()
+    }
+    function draw() {
+      let out = step == 4,
+        last = historyList[0],
+        busy = step == 3,
+        old = out && current != last
+      historyBtn.textContent = 'History　' + historyList.length
+      historyBtn.disabled = busy
+      help.disabled = busy || old
+      let tips = out
+        ? [
+            [
+              'Play the preview',
+              'Check the captions and audio choice against the source.',
+            ],
+            [
+              'Review both drafts',
+              'Save X and LinkedIn separately. Open History to revisit earlier videos.',
+            ],
+          ]
+        : [
+            [
+              'Choose a source',
+              'Use Repo for a static page change or MP4 for an existing recording.',
+            ],
+            [
+              isClip ? 'Check your clip' : 'Check your commit',
+              isClip
+                ? 'Choose the first audio track or keep Studio music.'
+                : 'Compare the latest commit with its parent. Only a visible index.html edit qualifies.',
+            ],
+            [
+              'Generate a preview',
+              'Check the source and soundtrack below, then generate. You can edit both drafts next.',
+            ],
+          ]
+      app.innerHTML =
+        (guide && !busy
+          ? `<div class="guide row"><div><small>Quick guide　 ${guide} / ${tips.length}</small><strong>${tips[guide - 1][0]}</strong>${tips[guide - 1][1]}</div><button onclick="guide=0;draw()">Skip guide</button><button onclick="guide=guide==${tips.length}?0:guide+1;draw()">${guide == tips.length ? 'Done' : 'Next →'}</button></div>`
+          : '') +
+        `
+<div class="row top"><div><small>0${step}　 /　 ${out ? 'Review' : busy ? 'Processing' : 'New video'}</small><h1 tabindex=-1>${old ? 'Video #' + current.id + ' · Read-only' : out ? 'Review video & drafts' : busy ? 'Generating your video…' : 'Set up your video'}</h1><span class=muted>${old ? 'Earlier version. Your current drafts are unchanged.' : out ? 'Check captions and copy before sharing. Saving never publishes.' : busy ? sourceSummary() : 'Use approved test material only. Keep private code and credentials out.'}</span></div>${old ? '<button class="push primary" onclick="review(' + last.id + ')">Return to current #' + last.id + '</button>' : out ? '<button class=push onclick="editSource()">← Edit source</button>' : ''}</div>
+${!out && last ? '<div class="row note"><div><b>Last success · #' + last.id + (dirty(last) ? ' · Unsaved edits' : '') + '</b><br>' + esc(last.src) + '</div><button class=push ' + (busy ? 'disabled' : '') + ' onclick="guide=0;review(' + last.id + ')">Review #' + last.id + ' drafts</button></div>' : ''}
+${busy ? '<progress aria-label="Generating"></progress>' : out ? result() : '<div class=grid>' + sourceCard() + '<section class="card dark"><small>Example only　 /　 Sample output</small><h2>' + (isClip ? 'A captioned clip' : 'Before & after') + '</h2>' + sampleFrame(isClip) + '<h2>One video, two drafts</h2><p>Review the preview, then edit X and LinkedIn separately. Each save belongs to one video.</p></section></div>'}`
+      if (!busy && !out && isClip && clipFile) {
+        const dt = new DataTransfer()
+        dt.items.add(clipFile)
+        document.getElementById('source').files = dt.files
+      }
+      if (out)
+        for (let i of [0, 1]) {
+          let el = document.getElementById('d' + i)
+          el.value = current.drafts[i]
+          statusText(i)
+          if (old)
+            document.getElementById('s' + i).textContent =
+              'Read-only · #' + current.id
+        }
+      if (document.activeElement == document.body)
+        document.querySelector('h1').focus({ preventScroll: true })
+    }
+
+    app.ondragover = (e) => e.preventDefault()
+    app.ondrop = (e) => {
+      e.preventDefault()
+      if (step === 2 && isClip) choose(e.dataTransfer.files[0])
+    }
+    help.disabled = historyBtn.disabled = true
+    import('/state.mjs')
+      .then((module) => {
+        state = module
+        return load()
+      })
+      .catch(() => {
+        app.innerHTML =
+          '<p class=error>Cannot load local drafts. Check the server and reload.</p><button onclick="location.reload()">Reload</button>'
+      })
+  </script>
 </html>
