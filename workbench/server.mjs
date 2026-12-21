@@ -25,6 +25,7 @@ function directories() {
 try { mkdirSync('media') } catch (err) { if (err.code !== 'EEXIST') throw err }
 try { mkdirSync('drafts') } catch (err) { if (err.code !== 'EEXIST') throw err }
 directories()
+const state = read(new URL('./state.mjs', import.meta.url))
 const html = read(new URL('./index.html', import.meta.url))
 const localName = name => typeof name === 'string' && /^[^/\\\0]+\.mp4$/i.test(name)
 const platforms = ['x', 'linkedin']
@@ -66,7 +67,7 @@ function discover(names,modes) {
       if (source.status !== 'draft' || !Array.isArray(source.attachments) ||
           source.attachments.length !== 1 || source.attachments[0] !== process.cwd() + '/' + name ||
           !Array.isArray(source.posts) || source.posts.length !== 2) throw Error()
-      modes.set(name,{audioMode:source.audioMode,comparison:source.comparison})
+      modes.set(name,{generatedAt:Date.parse(source.createdAt),sourceLabel:source.sourceLabel,audioMode:source.audioMode,comparison:source.comparison})
       const pair = platforms.map(platform => {
         const post = source.posts.find(p => p.platform === platform)
         if (typeof post?.text !== 'string') throw Error()
@@ -121,15 +122,18 @@ function library() {
     } catch {}
     const drafts = platforms.map(p => posts.get(file(name,p)))
     const changed = drafts.some(d => d && d.hash !== hash)
-    return {name, ...modes.get(name), drafts, hash: changed ? null : hash,
+    const generatedAt = modes.get(name)?.generatedAt
+    const created = Number.isSafeInteger(generatedAt) ? generatedAt : hash ?
+      lstatSync(studioName(name) ? name.split('/')[0] : 'media/' + name).birthtimeMs : 0
+    return {name, created, ...modes.get(name), drafts, hash: changed ? null : hash,
       error: !hash ? 'Missing or empty video. Restore the original file.' : changed ? 'Video changed. Restore the original file.' : ''}
   })
 }
 
 const server = createServer(async (req,res) => {
   const send = (code, body, type = 'text/plain; charset=utf-8', headers = {}) => {
-    res.writeHead(code, {'Content-Type':type, 'Cache-Control':'no-store',
-      'Content-Security-Policy':"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'",
+    res.writeHead(code, {'Content-Type':type, 'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff',
+      'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'",
       'Cross-Origin-Resource-Policy':'same-origin', ...headers})
     res.end(body)
   }
@@ -144,6 +148,7 @@ const server = createServer(async (req,res) => {
       if(url.pathname==='/generate')return await generate(req,send)
     }
     if (req.method === 'GET') {
+      if (url.pathname === '/state.mjs') return send(200,state,'text/javascript')
       if (url.pathname === '/') return send(200,html,'text/html; charset=utf-8')
       if (url.pathname === '/library') return send(200,JSON.stringify(library()),'application/json')
       const name = url.searchParams.get('name')

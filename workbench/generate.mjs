@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url'
 import {record,Refusal} from './repo.mjs'
 const cli=fileURLToPath(new URL('../dist/index.js',import.meta.url))
 const python='python3'
+const localClip = label => /^[^/\\\x00-\x1f]{1,255}\.mp4$/i.test(label)
 let busy=false
 function run(bin,args,cwd,compare=false) {
   return new Promise((ok,fail)=>{
@@ -30,13 +31,16 @@ export async function generate(req,send,repo=false) {
   try {
     dir=fs.mkdtempSync(resolve('.job-'))
     const raw=dir+'/upload.mp4'
-    let comparison
+    let comparison, sourceLabel
     if(repo){
       message='Recording failed. Check Chrome and FFmpeg installation.'
       let name=''
       for await(const chunk of req)name+=chunk
       comparison=await record(name,dir,run)
+      sourceLabel=name
     }else{
+    const label=decodeURIComponent(req.headers['x-clip-name'] || '')
+    if(localClip(label))sourceLabel=label
     const f=fs.openSync(raw,'wx')
     try{for await(const chunk of req) fs.writeFileSync(f,chunk)}finally{fs.closeSync(f)}
     }
@@ -78,6 +82,7 @@ export async function generate(req,send,repo=false) {
       fs.renameSync(out,movie)
       fs.unlinkSync(root+'/render/music.wav')
     }
+    draft.sourceLabel=sourceLabel
     draft.comparison=comparison
     draft.audioMode=mode
     draft.hash=createHash('sha256').update(fs.readFileSync(movie)).digest('hex')

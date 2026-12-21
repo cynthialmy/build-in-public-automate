@@ -554,7 +554,11 @@ Run `bip workbench 48772` in a dedicated, private, empty directory. Open http://
 
 To opt in, place only approved personal test repositories directly under approved/ in that workspace. Enter a folder name such as garden, then Record & generate. The latest local HEAD and its sole parent must be loose SHA-1 objects with a simple local branch, regular flat files and only index.html modified. No fetch, links, builds, scripts, resources or dynamic apps. The page must be small, self-contained static HTML with inline CSS. The comparison captures two stable 960 × 540 browser views at four samples per second for three seconds each. Changes outside the viewport are unsupported. The local draft stores changed lines. Review before sharing. This is not a secret scanner.
 
-Alternatively choose or drop an H.264 MP4, 1–60 seconds up to 64 MiB and 1080p. Keep original audio uses just the first track, converted to AAC. The default is generated music. Without activity metadata no actions are inferred. Drafts stay local. Back up data/ before removal.
+Alternatively select MP4 and choose or drop an H.264 MP4, 1–60 seconds up to 64 MiB and 1080p. Keep original audio uses just the first track, converted to AAC. The default is generated music. Without activity metadata no actions are inferred. Drafts stay local. Back up data/ before removal.
+
+Skip or reopen Quick guide at any time during setup. Switching sources keeps your folder, selected file and audio preference in this tab. The sample card illustrates the layout. Only successful local videos appear as versions in History. The workbench stores the source folder or clip filename locally with new previews.
+
+Play the result and save X and LinkedIn separately. Open History after reloading to review saved drafts. Earlier versions are read-only in the interface. Return to current keeps unsaved edits in this tab. Save both changed drafts before generating again. Use one tab per workspace. Reloading discards unsaved edits and source selections.
 
 Use `bip --help` for legacy commands and `bip studio clip.mp4 --out previews` for local rendering. Legacy commands may use configured remote services and telemetry. Set BIP_TELEMETRY=0 for offline CLI tests. Workbench does not invoke publishing commands.
 
