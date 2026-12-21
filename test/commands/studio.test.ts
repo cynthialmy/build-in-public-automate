@@ -7,9 +7,9 @@ import { studio } from '../../src/commands/studio.js';
 
 vi.mock('node:child_process', () => ({
   execFileSync: vi.fn((_python, args) => {
-    mkdirSync(args[3]);
-    writeFileSync(join(args[3], 'preview.mp4'), 'render');
-    writeFileSync(join(args[3], 'cues.json'), '[{"text":"Sky"}]');
+    mkdirSync(args[4]);
+    writeFileSync(join(args[4], 'preview.mp4'), 'render');
+    writeFileSync(join(args[4], 'cues.json'), '[{"text":"Sky"}]');
   }),
 }));
 
@@ -30,7 +30,7 @@ it('keeps the original and attaches only the rendered preview in an isolated dra
 
 it('uses distinct renderer copy verbatim when available', () => {
   vi.mocked(execFileSync).mockImplementationOnce((_python, args) => {
-    const render = (args as string[])[3];
+    const render = (args as string[])[4];
     mkdirSync(render);
     writeFileSync(join(render, 'preview.mp4'), 'render');
     writeFileSync(join(render, 'cues.json'), '[]');

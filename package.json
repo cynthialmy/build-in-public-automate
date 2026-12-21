@@ -1,6 +1,6 @@
 {
   "name": "build-in-public",
-  "version": "0.9.1",
+  "version": "0.10.0-rc.1",
   "description": "CLI to automate build-in-public workflows — generate platform-tailored posts from git activity using Claude AI and publish to X, LinkedIn, Reddit, and HackerNews",
   "keywords": [
     "cli",
@@ -32,9 +32,13 @@
     "bip": "dist/index.js"
   },
   "files": [
-    "dist/",
+    "dist/index.js",
     "templates/",
+    "workbench/*.mjs",
+    "workbench/index.html",
+    "shorts/*.py",
     "README.md",
+    "NOTICE.md",
     "LICENSE"
   ],
   "scripts": {
@@ -46,18 +50,18 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "latest",
-    "@inquirer/prompts": "^8.7.2",
-    "@modelcontextprotocol/sdk": "^1.30.0",
-    "chalk": "^5.0.0",
-    "commander": "^12.0.0",
-    "dotenv": "^17.3.1",
-    "ora": "^8.0.0",
-    "playwright": "^1.40.0",
-    "posthog-node": "^5.52.5",
-    "simple-git": "^3.36.0",
-    "twitter-api-v2": "^1.17.0",
-    "zod": "^3.25.76"
+    "@anthropic-ai/sdk": "0.78.0",
+    "@inquirer/prompts": "8.7.2",
+    "@modelcontextprotocol/sdk": "1.30.0",
+    "chalk": "5.6.2",
+    "commander": "12.1.0",
+    "dotenv": "17.3.1",
+    "ora": "8.2.0",
+    "playwright": "1.58.2",
+    "posthog-node": "5.52.5",
+    "simple-git": "3.36.0",
+    "twitter-api-v2": "1.29.0",
+    "zod": "3.25.76"
   },
   "devDependencies": {
     "@types/node": "^20.19.37",
@@ -68,6 +72,9 @@
     "vitest": "^1.6.1"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22.22.0"
+  },
+  "publishConfig": {
+    "tag": "next"
   }
 }
