@@ -29,10 +29,10 @@ const twitterMock = vi.hoisted(() => ({
   post: vi.fn(),
   postViaBrowser: vi.fn(),
 }));
-vi.mock('../../src/platforms/twitter.js', () => ({ TwitterPlatform: vi.fn(() => twitterMock) }));
-vi.mock('../../src/platforms/linkedin.js', () => ({ LinkedInPlatform: vi.fn(() => ({ post: vi.fn(), postViaBrowser: vi.fn() })) }));
-vi.mock('../../src/platforms/reddit.js', () => ({ RedditPlatform: vi.fn(() => ({ post: vi.fn(), postViaBrowser: vi.fn() })) }));
-vi.mock('../../src/platforms/hackernews.js', () => ({ HackerNewsPlatform: vi.fn(() => ({ post: vi.fn(), postViaBrowser: vi.fn() })) }));
+vi.mock('../../src/platforms/twitter.js', () => ({ TwitterPlatform: vi.fn(function () { return twitterMock; }) }));
+vi.mock('../../src/platforms/linkedin.js', () => ({ LinkedInPlatform: vi.fn(function () { return ({ post: vi.fn(), postViaBrowser: vi.fn() }); }) }));
+vi.mock('../../src/platforms/reddit.js', () => ({ RedditPlatform: vi.fn(function () { return ({ post: vi.fn(), postViaBrowser: vi.fn() }); }) }));
+vi.mock('../../src/platforms/hackernews.js', () => ({ HackerNewsPlatform: vi.fn(function () { return ({ post: vi.fn(), postViaBrowser: vi.fn() }); }) }));
 
 const mockGitContext = {
   branch: 'main',

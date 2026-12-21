@@ -8,10 +8,10 @@ const linkedinMock = vi.hoisted(() => ({})); // no getMetrics — LinkedIn isn't
 const redditMock = vi.hoisted(() => ({ getMetrics: vi.fn() }));
 const hackernewsMock = vi.hoisted(() => ({ getMetrics: vi.fn() }));
 
-vi.mock('../../src/platforms/twitter.js', () => ({ TwitterPlatform: vi.fn(() => twitterMock) }));
-vi.mock('../../src/platforms/linkedin.js', () => ({ LinkedInPlatform: vi.fn(() => linkedinMock) }));
-vi.mock('../../src/platforms/reddit.js', () => ({ RedditPlatform: vi.fn(() => redditMock) }));
-vi.mock('../../src/platforms/hackernews.js', () => ({ HackerNewsPlatform: vi.fn(() => hackernewsMock) }));
+vi.mock('../../src/platforms/twitter.js', () => ({ TwitterPlatform: vi.fn(function () { return twitterMock; }) }));
+vi.mock('../../src/platforms/linkedin.js', () => ({ LinkedInPlatform: vi.fn(function () { return linkedinMock; }) }));
+vi.mock('../../src/platforms/reddit.js', () => ({ RedditPlatform: vi.fn(function () { return redditMock; }) }));
+vi.mock('../../src/platforms/hackernews.js', () => ({ HackerNewsPlatform: vi.fn(function () { return hackernewsMock; }) }));
 
 function markPosted(draftId: string, platform: 'x' | 'linkedin', url: string) {
   return {

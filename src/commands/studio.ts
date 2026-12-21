@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { saveNewDraft } from '../core/drafts.js';
 
 interface Options { python: string; out: string; ocr?: string }
@@ -12,7 +12,8 @@ export function studio(video: string, options: Options) {
   const parent = resolve(options.out);
   mkdirSync(parent, { recursive: true });
   const dir = mkdtempSync(join(parent, 'studio-'));
-  const args = ['-m', 'shorts.studio', source, join(dir, 'render')];
+  const runner = fileURLToPath(new URL('../shorts/run.py', import.meta.url));
+  const args = ['-I', '-B', runner, source, join(dir, 'render')];
   if (options.ocr) args.push('--ocr', resolve(options.ocr));
   execFileSync(options.python, args, { stdio: 'inherit' });
 

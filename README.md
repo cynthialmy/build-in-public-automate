@@ -446,7 +446,7 @@ your-project/
 
 ## Requirements
 
-- **Node.js**: 18+
+- **Node.js**: 22.22.0 or later
 - **Either a coding agent** (Claude Code, Cursor, Copilot, Codex) **or at least one LLM API key** for drafting, evolving BUILD_IN_PUBLIC.md, and evolving soul.md. See [AI Drafting](#4-ai-drafting).
 - **`ffmpeg`** only if you use `bip capture record --format mp4` or `--format gif`. Plain `bip capture record` (webm) and all screenshots work without it.
 - **Playwright's Chromium**: installed automatically the first time a screenshot or recording actually runs (one-time, roughly 300MB). No manual step needed.
@@ -543,3 +543,19 @@ Use `--python` to select Python. With a compatible renderer, clips without
 verified events get a neutral notice by default. For other footage, opt into
 visual captions with `--ocr /path/to/editend-ocr`. Older renderers can still
 supply cue-only results. Check all text and footage before sharing.
+
+## Local commit and MP4 workbench (0.10.0-rc.1)
+
+**Breaking change:** Node 22.22.0 or newer is required for the CLI and its dependencies. The release candidate is intended for the next tag only.
+
+Use Node 22.22.0+, Python 3.9+ (python3), FFmpeg and ffprobe with libass, libx264 and AAC on PATH, and installed Google Chrome. No Python packages are required for normal recording. Optional legacy OCR needs Pillow and a trusted helper. The MIT-licensed Studio subset ships in this package. npm installs the JavaScript dependencies separately.
+
+Run `bip workbench 48772` in a dedicated, private, empty directory. Open http://127.0.0.1:48772/ and stop with Ctrl-C. The server writes data/ here. Only use a trusted single-user machine. Other local processes can impersonate an HTTP client. No background watching. The desktop browser recorder blocks network requests and JavaScript. For sensitive environments also enforce OS network isolation. Never supply customer data, credentials or private code.
+
+To opt in, place only approved personal test repositories directly under approved/ in that workspace. Enter a folder name such as garden, then Record & generate. The latest local HEAD and its sole parent must be loose SHA-1 objects with a simple local branch, regular flat files and only index.html modified. No fetch, links, builds, scripts, resources or dynamic apps. The page must be small, self-contained static HTML with inline CSS. The comparison captures two stable 960 × 540 browser views at four samples per second for three seconds each. Changes outside the viewport are unsupported. The local draft stores changed lines. Review before sharing. This is not a secret scanner.
+
+Alternatively choose or drop an H.264 MP4, 1–60 seconds up to 64 MiB and 1080p. Keep original audio uses just the first track, converted to AAC. The default is generated music. Without activity metadata no actions are inferred. Drafts stay local. Back up data/ before removal.
+
+Use `bip --help` for legacy commands and `bip studio clip.mp4 --out previews` for local rendering. Legacy commands may use configured remote services and telemetry. Set BIP_TELEMETRY=0 for offline CLI tests. Workbench does not invoke publishing commands.
+
+Chrome sandboxing is on by default. Only under an externally enforced OS sandbox with offline and file restrictions, BIP_OS_SANDBOX=1 selects the outer sandbox instead of nested Chrome sandboxing.

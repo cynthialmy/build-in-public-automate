@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Video workspace</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:32px 5%;max-width:1250px;background:#f5f5ef;color:#172e2b;font:15px/1.5 system-ui}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{border-bottom:1px solid #ccd5cc;padding-bottom:20px;margin-bottom:24px}
+small{font-weight:650;letter-spacing:2px;color:#317268}
+h1{margin:4px 0 0;font-size:30px}
+main{display:grid;grid-template-columns:1.1fr 1fr;gap:24px}
+section,article{min-width:0;background:white;padding:22px;border-radius:18px;border:1px solid #dde2da}
+section{display:flex;flex-direction:column;gap:16px}
+video{width:100%;height:450px;flex:auto;background:#101818;border-radius:10px}
+article+article{margin-top:16px}
+strong{font-size:20px}
+span,output{font-size:14px;color:#48726a;overflow-wrap:anywhere}
+textarea,button,select{font:inherit;border-radius:9px;padding:10px 16px}
+textarea,select{border:1px solid #cfd9d2;background:#fafbf8;color:inherit;max-width:100%}
+textarea{display:block;width:100%;height:128px;margin:14px auto;resize:vertical}
+button{background:#116657;color:white;border:none;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+[role=alert],.bad{color:#ad412d}
+@media(max-width:800px){main{display:block}section{margin-bottom:16px}video{height:330px}}
+</style>
+<header><div><small>STUDIO / LOCAL ONLY</small><h1>Videos & drafts</h1></div>
+<select aria-label="Choose a video"></select></header>
+<style>
+#drop{padding:20px;border:2px dashed #75a79c;border-radius:15px;background:#edf6f0}
+#drop.active{background:#c9eadb;border-color:#116657}
+#choose{background:white;color:#116657;border:1px solid}
+#state{display:block;margin-top:8px}
+#drop div{min-width:0}
+#drop span{display:block}
+</style>
+<article style="margin-bottom:14px">
+<div class="row"><div><strong>Record the latest commit</strong><span style="display:block">Approved local folder · index.html only · Studio music</span></div>
+<form id="capture" style="display:flex;gap:10px;flex-wrap:wrap"><input style="font:inherit;padding:10px;border:1px solid #ccd5cc;border-radius:9px" id="repo" aria-label="Repository name" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,47}" placeholder="e.g. garden"> <button id="record">Record &amp; generate</button></form></div>
+</article>
+<div id="drop">
+<div class="row"><div><strong>Drop an MP4 here</strong>
+<span>H.264 · 1–60 seconds · up to 64 MiB · 1080p</span></div>
+<div class="row"><input type="file" accept=".mp4,video/mp4" hidden id="pick"><button id="choose">Choose file</button><button id="go" disabled>Generate</button></div></div>
+<label style="display:block;margin-top:12px;cursor:pointer"><input type="checkbox" id="original" autocomplete="off" style="accent-color:#116657"> Keep original audio</label>
+<span>Off adds Studio music. On keeps only the first audio track, without music.</span>
+<output id="state" aria-live="polite">No MP4 selected</output>
+<progress hidden></progress>
+</div>
+<p>For MP4 uploads without an activity log, captions and drafts only flag missing context. Review both drafts before sharing.</p>
+<p role="alert"></p>
+<pre hidden id="proof" style="overflow:auto;background:white;padding:14px;border-radius:10px"></pre><main hidden><section><div class="row"><strong>Preview</strong><span id="track"></span></div>
+<div id="player"></div></section><div id="cards"></div></main>
+<style>#player{display:flex;flex:1;min-width:0}main[hidden]{display:none}</style>
+<script>
+const select = document.querySelector('select')
+const notice = document.querySelector('[role=alert]')
+const cards = document.querySelector('#cards')
+const player = document.querySelector('#player')
+// Optional local recorder. Never forward text, filenames or DOM objects.
+function mark(action, platform = '') {
+  window.recordAction?.(action, platform, Date.now()).catch(() => {})
+}
+let items, current
+const dirty = () => [...cards.querySelectorAll('textarea')].some(t => t.value !== t.defaultValue)
+window.onbeforeunload = e => { if (working || dirty()) e.preventDefault() }
+function display(item) {
+  current = item
+  const c=item.comparison
+  $('#proof').hidden=!c
+  $('#proof').textContent=c?'Only index.html changed · visible difference at 960 × 540\nParent '+c.parent+'\nCommit '+c.head+'\nChanged lines · old (−) and new (+)\n'+c.diff:''
+  document.querySelector('#track').textContent=(item.audioMode==='original'?'Original audio':'Studio music')+' · Burned-in captions'
+  notice.textContent = item.error
+  const movie = document.createElement('video')
+  movie.addEventListener('playing', () => mark('play'), {once:true})
+  movie.controls = movie.playsInline = true
+  player.replaceChildren(movie)
+  let ready = false
+  const buttons = []
+  movie.onloadeddata = () => {
+    ready = true
+    buttons.forEach(b => b.disabled = false)
+  }
+  movie.onerror = () => {
+    if (current !== item) return
+    ready = false
+    notice.textContent = 'Cannot play this video. Check the file and refresh.'
+    buttons.forEach(b => b.disabled = true)
+  }
+  if (item.hash) movie.src = '/movie?' + new URLSearchParams({name:item.name,hash:item.hash})
+  cards.replaceChildren()
+  ;['X','LinkedIn'].forEach((label,i) => {
+    const card = document.createElement('article')
+    card.innerHTML = '<div class="row"><strong></strong><span></span></div><textarea maxlength="10000" placeholder="Write your draft"></textarea><footer><output></output><button disabled></button></footer>'
+    cards.append(card)
+    card.querySelector('strong').textContent = label
+    card.querySelector('span').textContent = 'File · ' + item.name
+    const input = card.querySelector('textarea')
+    const status = card.querySelector('output')
+    const button = card.querySelector('button')
+    buttons.push(button)
+    button.textContent = 'Save ' + label
+    input.setAttribute('aria-label',label)
+    input.defaultValue = item.drafts[i]?.text || ''
+    status.textContent = item.drafts[i] ? 'Draft loaded' : 'No draft yet'
+    let typing = false
+    input.onblur = () => { typing = false }
+    input.oninput = () => {
+      if (!typing) mark('edit', label)
+      typing = true
+      status.className = ''
+      status.textContent = input.value !== input.defaultValue ? 'Unsaved changes' : 'No changes'
+    }
+    button.onclick = async () => {
+      mark('click', label)
+      typing = false
+      const text = input.value
+      status.className = 'bad'
+      if (!text.trim()) { mark('empty', label); status.textContent = 'Enter draft text.'; input.focus(); return }
+      input.disabled = button.disabled = select.disabled = true
+      status.textContent = 'Saving…'
+      try {
+        const response = await fetch('/save',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({name:item.name,hash:item.hash,platform:label.toLowerCase(),text})})
+        status.textContent = await response.text()
+        mark(response.ok ? 'saved' : 'rejected', label)
+        if (response.ok) {
+          item.drafts[i] = {text}
+          input.defaultValue = text
+          status.className = ''
+        }
+      } catch { mark('unknown', label); status.textContent = 'Local server unavailable. Try again.' }
+      finally {
+        input.disabled = false
+        button.disabled = !ready
+        select.disabled = !!cards.querySelector('textarea:disabled')
+      }
+    }
+  })
+}
+select.onchange = () => {
+  if (dirty() && !confirm('Discard unsaved changes and switch videos?')) {
+    select.value = current.name
+    return
+  }
+  display(items[select.selectedIndex])
+}
+const $=s=>document.querySelector(s)
+const drop=$('#drop'), pick=$('#pick'), go=$('#go'), choose=$('#choose'), state=$('#state')
+let clip,working=false
+function stage(file){
+  if(working)return
+  clip=file && /\.mp4$/i.test(file.name) && file.size && file.size<=64*1024*1024 ? file:null
+  state.className=clip?'':'bad'
+  state.textContent=clip?clip.name+' · '+(clip.size/1048576).toFixed(2)+' MiB':'Choose one nonempty MP4 up to 64 MiB.'
+  go.disabled=!clip
+  go.textContent='Generate'
+}
+choose.onclick=()=>pick.click()
+pick.onchange=()=>{stage(pick.files[0]);pick.value=''}
+window.ondragover=e=>e.preventDefault()
+window.ondrop=e=>e.preventDefault()
+drop.ondragover=()=>drop.classList.add('active')
+drop.ondragleave=()=>drop.classList.remove('active')
+drop.ondrop=e=>{
+  drop.classList.remove('active')
+  stage(e.dataTransfer.files.length===1?e.dataTransfer.files[0]:null)
+}
+go.onclick=()=>create(false)
+$('#capture').onsubmit=e=>{e.preventDefault();create(true)}
+async function create(repo){
+  if(working||(!repo&&!clip))return
+  if(dirty()||cards.querySelector('textarea:disabled')){
+    state.textContent='Save your edits before generating.'
+    return
+  }
+  working=$('#record').disabled=$('#repo').disabled=$('#original').disabled=go.disabled=choose.disabled=select.disabled=$('main').inert=true
+  $('progress').hidden=false
+  state.className=''
+  const begin=Date.now()
+  state.textContent=repo?'Comparing and recording local pages…':'Checking video…'
+  const timer=setInterval(()=>state.textContent='Processing locally in Studio · '+Math.floor((Date.now()-begin)/1000)+'s',1000)
+  try{
+    const response=repo?await fetch('/repo',{method:'POST',headers:{'Content-Type':'text/plain'},body:$('#repo').value}):await fetch('/generate',{method:'POST',headers:{'X-Audio-Mode':$('#original').checked?'original':'music','Content-Type':'video/mp4'},body:clip})
+    const name=await response.text()
+    if(!response.ok){state.textContent=name;state.className='bad';if(!repo)go.textContent='Retry';return}
+    await start(name)
+    if(!repo)clip=null
+    state.textContent='Ready · Play the preview to check audio and captions.'
+    go.textContent='Generate'
+  } catch {state.textContent='Could not confirm the result. Refresh to check the library.';state.className='bad'}
+  finally{
+    clearInterval(timer)
+    working=$('#record').disabled=$('#repo').disabled=$('#original').disabled=choose.disabled=$('main').inert=false
+    $('progress').hidden=true
+    select.disabled=!items?.length
+    go.disabled=!clip
+  }
+}
+async function start(name) {
+  const response = await fetch('/library')
+  if (!response.ok) throw Error()
+  items = await response.json()
+  if (!items.length) {
+    select.disabled = true
+    notice.textContent = ''
+    return
+  }
+  select.replaceChildren()
+  items.forEach(v => select.add(new Option(v.name,v.name)))
+  document.querySelector('main').hidden = false
+  if(name) select.value=name
+  display(items[select.selectedIndex])
+}
+start().catch(() => notice.textContent = 'Cannot load drafts or videos. Check local files and refresh.')
+</script>
+</html>

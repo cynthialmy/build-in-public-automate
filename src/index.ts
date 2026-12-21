@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { program } from 'commander';
 import { studio } from './commands/studio.js';
 
-if (process.argv[2] !== 'studio') loadEnv({ path: resolve(process.cwd(), '.env') });
+if (!['studio', 'workbench'].includes(process.argv[2])) loadEnv({ path: resolve(process.cwd(), '.env') });
 import { createRequire } from 'module';
 import { initCommand } from './commands/init.js';
 import { authCommand } from './commands/auth.js';
@@ -38,6 +38,13 @@ program
   .name('bip')
   .description('Build in public — share your progress to X, LinkedIn, Reddit, and HackerNews')
   .version(pkg.version);
+
+program.command('workbench [port]')
+  .description('Start the loopback repository and MP4 workbench')
+  .action(async () => {
+    const server = new URL('../workbench/server.mjs', import.meta.url);
+    await import(server.href);
+  });
 
 program.command('studio <video>')
   .description('Render a local Editend preview with music and save isolated drafts')

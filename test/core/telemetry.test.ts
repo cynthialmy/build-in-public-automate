@@ -8,10 +8,10 @@ const captureMock = vi.fn();
 const shutdownMock = vi.fn().mockResolvedValue(undefined);
 
 vi.mock('posthog-node', () => ({
-  PostHog: vi.fn().mockImplementation(() => ({
+  PostHog: vi.fn().mockImplementation(function () { return {
     capture: captureMock,
     shutdown: shutdownMock,
-  })),
+  }; }),
 }));
 
 process.env.BIP_TELEMETRY_DIR = TELEMETRY_TEST_DIR;
